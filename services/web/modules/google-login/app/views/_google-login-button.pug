@@ -1,0 +1,7 @@
+include ../../../../app/views/_mixins/notification
+
+if googleLoginError
+	+notification({ariaLive: 'assertive', id: 'google-login-error', type: 'error', className: 'mb-3', content: googleLoginError})
+if googleLoginEnabled
+	a.btn.btn-secondary.w-100(href='/auth/google') Sign in with Google
+	p.text-center.my-3 or

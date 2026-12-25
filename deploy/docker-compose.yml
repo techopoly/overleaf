@@ -1,0 +1,88 @@
+name: overleaf
+
+services:
+  overleaf:
+    image: ${OVERLEAF_IMAGE:?run setup.sh first}
+    restart: always
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    stop_grace_period: 60s
+    volumes:
+      - ${DATA_DIR:?}/overleaf:/var/lib/overleaf
+    environment:
+      OVERLEAF_APP_NAME: ${APP_NAME:-Overleaf}
+      OVERLEAF_SITE_URL: https://${DOMAIN:?}
+      OVERLEAF_ADMIN_EMAIL: ${ADMIN_EMAIL:?}
+      # Overleaf is licensed under the AGPL: people using a modified version
+      # must be offered its source code.
+      OVERLEAF_RIGHT_FOOTER: '[{"text": "Source code", "url": "${SOURCE_URL:?}"}]'
+
+      OVERLEAF_MONGO_URL: mongodb://mongo/sharelatex
+      OVERLEAF_REDIS_HOST: redis
+      REDIS_HOST: redis
+
+      OVERLEAF_SESSION_SECRET: ${SESSION_SECRET:?}
+      OVERLEAF_INVITE_TOKEN_SECRET: ${INVITE_TOKEN_SECRET:?}
+
+      # Caddy terminates HTTPS and reaches this container over the private
+      # docker network, so trust the client address that it passes on.
+      OVERLEAF_BEHIND_PROXY: 'true'
+      OVERLEAF_SECURE_COOKIE: 'true'
+      OVERLEAF_TRUSTED_PROXY_IPS: loopback,uniquelocal
+
+      ENABLED_LINKED_FILE_TYPES: project_file,project_output_file
+      ENABLE_CONVERSIONS: 'true'
+      EMAIL_CONFIRMATION_DISABLED: 'true'
+
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      GOOGLE_LOGIN_ALLOWED_EMAILS: ${GOOGLE_LOGIN_ALLOWED_EMAILS:-}
+    healthcheck:
+      test: curl -fsS -o /dev/null http://localhost/status
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 5m
+
+  mongo:
+    image: mongo:8.0
+    restart: always
+    command: --replSet overleaf
+    volumes:
+      - ${DATA_DIR:?}/mongo:/data/db
+      - ../bin/shared/mongodb-init-replica-set.js:/docker-entrypoint-initdb.d/mongodb-init-replica-set.js:ro
+    environment:
+      MONGO_INITDB_DATABASE: sharelatex
+    extra_hosts:
+      # Lets the replica set be initialised under its final name on first start.
+      - mongo:127.0.0.1
+    healthcheck:
+      test: echo 'db.stats().ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  redis:
+    image: redis:7.4
+    restart: always
+    command: redis-server --appendonly yes
+    volumes:
+      - ${DATA_DIR:?}/redis:/data
+
+  caddy:
+    image: caddy:2.11
+    restart: always
+    depends_on:
+      - overleaf
+    ports:
+      - 80:80
+      - 443:443
+      - 443:443/udp
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${DATA_DIR:?}/caddy:/data
+    environment:
+      DOMAIN: ${DOMAIN:?}

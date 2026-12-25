@@ -1,0 +1,8 @@
+{$DOMAIN} {
+	# First-run page that lets any visitor create the admin account. setup.sh
+	# creates that account instead, so the page is never needed.
+	@launchpad path /launchpad*
+	respond @launchpad 404
+
+	reverse_proxy overleaf:80
+}

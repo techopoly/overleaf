@@ -1,0 +1,17 @@
+# Runs the real setup against a local stand-in for Google.
+services:
+  overleaf:
+    pull_policy: never # built by the previous step
+    depends_on:
+      - fake-google
+    environment:
+      GOOGLE_OAUTH_AUTHORIZE_URL: http://localhost:9000/authorize
+      GOOGLE_OAUTH_TOKEN_URL: http://fake-google:9000/token
+
+  fake-google:
+    image: node:24-alpine
+    command: node /fake-google.mjs
+    volumes:
+      - ./ci/fake-google.mjs:/fake-google.mjs:ro
+    ports:
+      - 9000:9000
