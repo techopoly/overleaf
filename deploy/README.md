@@ -42,13 +42,14 @@ cd overleaf/deploy
 sudo ./setup.sh
 ```
 
-The script asks for the domain, your Google address, and the client ID and secret. It then prints a link for setting a password, which gives you a second way to sign in if Google sign-in is ever unavailable. The link is valid for a week.
+The script asks for the domain, your Google address, and the client ID and secret. It then prints a link for setting a password, which gives you a second way to sign in if Google sign-in is ever unavailable.
 
 ## Everyday tasks
 
 | Task | How |
 | --- | --- |
 | Let someone else in | Add their address to `GOOGLE_LOGIN_ALLOWED_EMAILS` in `deploy/.env` (and as a test user in Google), then run `sudo ./setup.sh` |
+| Set or replace your password | Run `sudo ./password-link.sh` and open the link it prints. "Forgot your password?" on the login page does not work, because this server does not send email |
 | Update | Change the version in `deploy/Dockerfile` and `deploy/base-arm64.Dockerfile`, push, wait for the build, then run `git pull` and `sudo ./setup.sh` on the server |
 | Back up now | `sudo ./backup.sh` |
 | Restore | `sudo ./restore.sh /srv/overleaf/backups/DATE` |
@@ -56,7 +57,7 @@ The script asks for the domain, your Google address, and the client ID and secre
 
 Removing an address from the list stops new Google sign-ins. It does not end a session that is already open or disable that person's password. To do that, delete the account.
 
-Backups run every night at 03:30 and stop the site for about a minute. The last 7 are kept in `/srv/overleaf/backups` on the same server, so copy them somewhere else regularly.
+Backups run every night at 03:30 and stop the site for about a minute. The last 7 are kept in `/srv/overleaf/backups` on the same server, so copy them somewhere else regularly, and check now and then that new ones appear. If one is missing, the reason is in `/var/log/overleaf-backup.log`.
 
 ## Security
 

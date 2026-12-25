@@ -75,13 +75,7 @@ docker compose up -d --wait --wait-timeout 600 overleaf
 # The first visitor of a site without an admin could claim it, so this comes
 # before the site is reachable from outside.
 if [[ ! -f $data_dir/.admin-created ]]; then
-  docker compose exec -T overleaf bash -ec '
-    source /etc/container_environment.sh
-    source /etc/overleaf/env.sh
-    cd /overleaf/services/web
-    node modules/server-ce-scripts/scripts/create-user.mjs --admin --email="$1"
-  ' _ "$(setting ADMIN_EMAIL)" | grep -A5 "Successfully created" ||
-    fail "could not create the admin account"
+  password_link=$(./password-link.sh) || fail "could not create the admin account"
   touch "$data_dir/.admin-created"
 fi
 
@@ -94,3 +88,7 @@ EOF
 
 echo
 echo "Ready: https://$(setting DOMAIN)"
+if [[ -n ${password_link:-} ]]; then
+  echo "To be able to sign in with a password as well, set one here:"
+  echo "  $password_link"
+fi

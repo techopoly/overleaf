@@ -10,7 +10,7 @@ target=$data_dir/backups/$(date +%Y-%m-%d_%H%M%S)
 mkdir -p "$data_dir/backups"
 chmod 700 "$data_dir/backups"
 
-trap 'docker compose start overleaf' EXIT
+trap 'rm -rf "$target.partial"; docker compose start overleaf' EXIT
 docker compose stop overleaf
 
 mkdir "$target.partial"

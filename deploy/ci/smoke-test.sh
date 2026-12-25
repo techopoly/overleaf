@@ -31,6 +31,7 @@ fail() {
   docker compose exec -T overleaf tail -n 60 /var/log/overleaf/web.log >&2 || true
   exit 1
 }
+trap 'fail "line $LINENO: $BASH_COMMAND"' ERR
 jar=$work/cookies
 browse() { curl -sS -k -b "$jar" -c "$jar" -m 200 "$@"; }
 new_browser() { rm -f "$jar"; }
@@ -85,10 +86,12 @@ step "common LaTeX packages are installed"
 docker compose exec -T overleaf kpsewhich siunitx.sty biblatex.sty IEEEtran.cls tikz.sty minted.sty beamer.cls
 
 step "the owner can set a password and sign in with it"
+# The owner has signed in with Google by now, which must not break the link.
 new_browser
-link=$(grep -oP 'https://\S+/user/activate\?\S+' "$work/setup.log")
-reset_token=$(browse -L "$link" | grep -oP 'name="passwordResetToken"[^>]*value="\K[^"]+')
-token=$(csrf_token /login)
+final_url "$(grep -oP 'https://\S+passwordResetToken=\S+' "$work/setup.log")" >/dev/null
+grep -q 'name="passwordResetForm"' "$work/last-page.html" || fail "the password link does not work"
+token=$(grep -oP 'name="ol-csrfToken" content="\K[^"]+' "$work/last-page.html")
+reset_token=$(grep -oP 'name="passwordResetToken"[^>]*value="\K[^"]+' "$work/last-page.html")
 post /user/password/set "{\"passwordResetToken\":\"$reset_token\",\"email\":\"$owner\",\"password\":\"$password\"}" >/dev/null
 new_browser
 token=$(csrf_token /login)
@@ -96,6 +99,7 @@ token=$(csrf_token /login)
 new_browser
 token=$(csrf_token /login)
 if post /login "{\"email\":\"$owner\",\"password\":\"wrong\"}" 2>/dev/null; then fail "wrong password accepted"; fi
+[[ $(./password-link.sh) == "$base/user/password/set?passwordResetToken="* ]] || fail "no new password link"
 
 step "a backup can be restored"
 ./backup.sh
