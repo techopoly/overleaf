@@ -14,11 +14,11 @@ output=$(docker compose exec -T overleaf bash -ec '
   cd /overleaf/services/web
   node modules/server-ce-scripts/scripts/create-user.mjs --admin --email="$1"
 ' _ "$email")
-token=$(sed -n 's/.*[?&]token=\([0-9a-f]*\).*/\1/p' <<<"$output")
-if [[ -z $token ]]; then
+if ! [[ $output =~ token=([0-9a-f]+) ]]; then
   echo "$output" >&2
   exit 1
 fi
+token=${BASH_REMATCH[1]}
 
 # Overleaf itself prints an "activate" link, but that stops working once the
 # account has signed in, for example with Google. The password reset page takes

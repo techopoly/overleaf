@@ -33,7 +33,22 @@ jobs:
       - run: yarn vitest run --project=Parallel modules/google-login
         working-directory: services/web
 
+  # The image is named after what goes into it, so that a change to only the
+  # scripts or the guide is tested with the image that was built before.
+  # Starting this workflow by hand always builds a new one.
+  name:
+    runs-on: ubuntu-24.04
+    outputs:
+      image: ${{ steps.name.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: name
+        env:
+          CONTENT: ${{ hashFiles('deploy/*Dockerfile', 'deploy/install-module.mjs', 'services/web/modules/google-login/index.mjs', 'services/web/modules/google-login/app/**') }}
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}:build-${CONTENT::16}" >>"$GITHUB_OUTPUT"
+
   image:
+    needs: name
     strategy:
       fail-fast: false
       matrix:
@@ -47,41 +62,53 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      IMAGE: ${{ needs.name.outputs.image }}-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v5
+      - name: Log in to the registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Look for an earlier build
+        id: earlier
+        if: github.event_name != 'workflow_dispatch'
+        run: |
+          if docker pull --quiet "$IMAGE"; then
+            echo "found=true" >>"$GITHUB_OUTPUT"
+          fi
       - name: Make room for TeX Live
+        if: steps.earlier.outputs.found != 'true'
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet
           df -h /
       - name: Build ARM base
-        if: matrix.arch == 'arm64'
+        if: steps.earlier.outputs.found != 'true' && matrix.arch == 'arm64'
         run: docker build -f deploy/base-arm64.Dockerfile -t overleaf-base .
       - name: Build
+        if: steps.earlier.outputs.found != 'true'
         run: >
-          docker build -f deploy/Dockerfile -t overleaf-personal
+          docker build -f deploy/Dockerfile -t "$IMAGE"
           ${{ matrix.arch == 'arm64' && '--build-arg BASE_IMAGE=overleaf-base' || '' }} .
+      - name: Upload
+        if: steps.earlier.outputs.found != 'true'
+        run: docker push --quiet "$IMAGE"
       - name: Smoke test
-        run: sudo deploy/ci/smoke-test.sh overleaf-personal
-      - name: Publish
-        env:
-          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          image=ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA-${{ matrix.arch }}
-          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag overleaf-personal "$image"
-          docker push --quiet "$image"
+        run: sudo deploy/ci/smoke-test.sh "$IMAGE"
 
   # Servers pull "latest" and get the image for their own processor.
   release:
-    needs: [unit-tests, image]
+    needs: [unit-tests, name, image]
     runs-on: ubuntu-24.04
     permissions:
       packages: write
+    env:
+      IMAGE: ${{ needs.name.outputs.image }}
     steps:
       - env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          image=ghcr.io/${GITHUB_REPOSITORY,,}
+          repository=${IMAGE%:*}
           echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker buildx imagetools create -t "$image:latest" -t "$image:$GITHUB_SHA" \
-            "$image:$GITHUB_SHA-amd64" "$image:$GITHUB_SHA-arm64"
+          docker buildx imagetools create -t "$repository:latest" -t "$repository:$GITHUB_SHA" \
+            "$IMAGE-amd64" "$IMAGE-arm64"

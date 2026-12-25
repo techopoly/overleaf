@@ -103,6 +103,7 @@ if post /login "{\"email\":\"$owner\",\"password\":\"wrong\"}" 2>/dev/null; then
 
 step "a backup can be restored"
 ./backup.sh
+docker compose up -d --wait --wait-timeout 300 overleaf
 new_browser
 google_login $owner >/dev/null
 token=$(csrf_token /project)
