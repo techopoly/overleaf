@@ -8,6 +8,13 @@ services:
       GOOGLE_OAUTH_AUTHORIZE_URL: http://localhost:9000/authorize
       GOOGLE_OAUTH_TOKEN_URL: http://fake-google:9000/token
 
+  caddy:
+    # Some of GitHub's machines already use port 443 on another local address,
+    # which rules out listening on all of them.
+    ports: !override
+      - 127.0.0.1:80:80
+      - 127.0.0.1:443:443
+
   fake-google:
     image: node:24-alpine
     command: node /fake-google.mjs
