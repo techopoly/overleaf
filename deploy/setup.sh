@@ -10,8 +10,11 @@ fail() {
 }
 
 [[ $EUID -eq 0 ]] || fail "run this script with sudo"
-[[ $(uname -m) == x86_64 ]] || fail "Overleaf images only exist for x86-64 servers"
-grep -qw avx /proc/cpuinfo || fail "MongoDB needs a CPU with AVX support"
+case $(uname -m) in
+  x86_64) grep -qw avx /proc/cpuinfo || fail "MongoDB needs a CPU with AVX support" ;;
+  aarch64) grep -qw atomics /proc/cpuinfo || fail "MongoDB needs an ARMv8.2 CPU" ;;
+  *) fail "this only runs on 64-bit x86 and ARM servers" ;;
+esac
 
 if ! docker compose version >/dev/null 2>&1; then
   echo "Installing Docker..."

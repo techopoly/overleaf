@@ -21,8 +21,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
       - run: corepack enable
@@ -33,26 +33,54 @@ jobs:
         working-directory: services/web
 
   image:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Make room for TeX Live
-        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          df -h /
+      - name: Build ARM base
+        if: matrix.arch == 'arm64'
+        run: docker build -f deploy/base-arm64.Dockerfile -t overleaf-base .
       - name: Build
-        run: docker build -f deploy/Dockerfile -t overleaf-personal .
+        run: >
+          docker build -f deploy/Dockerfile -t overleaf-personal
+          ${{ matrix.arch == 'arm64' && '--build-arg BASE_IMAGE=overleaf-base' || '' }} .
       - name: Smoke test
         run: sudo deploy/ci/smoke-test.sh overleaf-personal
       - name: Publish
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          image=ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA-${{ matrix.arch }}
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag overleaf-personal "$image"
+          docker push --quiet "$image"
+
+  # Servers pull "latest" and get the image for their own processor.
+  release:
+    needs: [unit-tests, image]
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    steps:
+      - env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
           image=ghcr.io/${GITHUB_REPOSITORY,,}
           echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for tag in latest "$GITHUB_SHA"; do
-            docker tag overleaf-personal "$image:$tag"
-            docker push --quiet "$image:$tag"
-          done
+          docker buildx imagetools create -t "$image:latest" -t "$image:$GITHUB_SHA" \
+            "$image:$GITHUB_SHA-amd64" "$image:$GITHUB_SHA-arm64"

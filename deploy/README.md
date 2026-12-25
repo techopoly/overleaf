@@ -4,9 +4,25 @@ Overleaf Community Edition with a full TeX Live and "Sign in with Google", limit
 
 ## What you need
 
-- **A server**: Ubuntu 24.04, x86-64 (not ARM), at least 2 CPU cores, 4 GB of memory and 40 GB of disk, with ports 80 and 443 open.
+- **A server**: Ubuntu 24.04 on x86-64 or ARM, at least 2 CPU cores, 4 GB of memory and 40 GB of disk, with ports 80 and 443 open. Oracle Cloud has a free one, see below.
 - **A domain name** or subdomain with a DNS `A` record pointing to the server's IP address. Google does not accept bare IP addresses.
 - **A Google OAuth client**, created as follows.
+
+### Create a free server on Oracle Cloud
+
+1. Sign up at [oracle.com/cloud/free](https://www.oracle.com/cloud/free/). Choose the home region with care: it cannot be changed, and free servers only exist there.
+2. Under **Compute > Instances**, create an instance:
+   - Image: **Canonical Ubuntu 24.04**
+   - Shape: **Ampere, VM.Standard.A1.Flex**, with 2 OCPUs and 12 GB of memory
+   - Networking: create a new virtual cloud network, with a public IPv4 address
+   - SSH keys: download the private key, as it is not shown again
+   - Boot volume: 100 GB
+
+   Check that the shape and volume are marked "Always Free-eligible". "Out of capacity" means no free servers are available at the moment; try another availability domain or try again later.
+3. In the instance's subnet, open the security list and add ingress rules for source `0.0.0.0/0`, protocol TCP, destination ports `80` and `443`.
+4. Connect with `ssh -i path/to/private.key ubuntu@SERVER-IP`.
+
+Oracle can reclaim free servers that it considers idle, so keep copies of the backups elsewhere.
 
 ### Create the Google OAuth client
 
@@ -33,7 +49,7 @@ The script asks for the domain, your Google address, and the client ID and secre
 | Task | How |
 | --- | --- |
 | Let someone else in | Add their address to `GOOGLE_LOGIN_ALLOWED_EMAILS` in `deploy/.env` (and as a test user in Google), then run `sudo ./setup.sh` |
-| Update | Change the version in `deploy/Dockerfile`, push, wait for the build, then run `git pull` and `sudo ./setup.sh` on the server |
+| Update | Change the version in `deploy/Dockerfile` and `deploy/base-arm64.Dockerfile`, push, wait for the build, then run `git pull` and `sudo ./setup.sh` on the server |
 | Back up now | `sudo ./backup.sh` |
 | Restore | `sudo ./restore.sh /srv/overleaf/backups/DATE` |
 | See logs | `sudo docker compose logs`, and `sudo docker compose exec overleaf tail /var/log/overleaf/web.log` |
@@ -50,7 +66,8 @@ Community Edition does not isolate LaTeX compiles. Anyone who can compile a docu
 
 - `services/web/modules/google-login`: the sign-in module.
 - `deploy/Dockerfile`: adds TeX Live and the module to the official image.
-- `.github/workflows/personal-build.yml`: builds the image, installs it on a test machine, checks it with `deploy/ci/smoke-test.sh`, and publishes it to the GitHub container registry.
+- `deploy/base-arm64.Dockerfile`: the official image rebuilt for ARM, for which Overleaf publishes none.
+- `.github/workflows/personal-build.yml`: for both processor types, builds the image, installs it on a test machine, checks it with `deploy/ci/smoke-test.sh`, and publishes it to the GitHub container registry.
 
 No files from upstream Overleaf are changed, so its updates merge without conflicts.
 
