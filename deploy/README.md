@@ -5,24 +5,24 @@ Overleaf Community Edition with a full TeX Live and "Sign in with Google", limit
 ## What you need
 
 - **A server**: Ubuntu 24.04 on x86-64 or ARM, at least 2 CPU cores, 4 GB of memory and 40 GB of disk, with ports 80 and 443 open. Oracle Cloud has a free one, see below.
-- **A domain name** or subdomain with a DNS `A` record pointing to the server's IP address. Google does not accept bare IP addresses.
+- **A domain name** or subdomain with a DNS `A` record pointing to the server's IP address. Google does not accept bare IP addresses. [DuckDNS](https://www.duckdns.org/) has free ones.
 - **A Google OAuth client**, created as follows.
 
 ### Create a free server on Oracle Cloud
 
-1. Sign up at [oracle.com/cloud/free](https://www.oracle.com/cloud/free/). Choose the home region with care: it cannot be changed, and free servers only exist there.
-2. Under **Compute > Instances**, create an instance:
-   - Image: **Canonical Ubuntu 24.04**
-   - Shape: **Ampere, VM.Standard.A1.Flex**, with 2 OCPUs and 12 GB of memory
-   - Networking: create a new virtual cloud network, with a public IPv4 address
-   - SSH keys: download the private key, as it is not shown again
-   - Boot volume: 100 GB
+1. Sign up at [oracle.com/cloud/free](https://www.oracle.com/cloud/free/). Choose the home region with care: it cannot be changed, and free servers only exist there. A nearby region is faster, but most have a single availability domain. Frankfurt, London, Ashburn, Chicago and Phoenix have three, which gives more chances when free servers run out.
+2. In the navigation menu, open **Compute > Instances** and select **Create instance**:
+   - **Change shape > Virtual machine > Ampere > VM.Standard.A1.Flex**, with 2 OCPUs and 8 GB of memory
+   - **Change image > Ubuntu > Canonical Ubuntu 24.04**
+   - Networking: **Create new virtual cloud network** with a public subnet, and **Automatically assign public IPv4 address**
+   - SSH keys: **Generate a key pair for me**, then **Save Private Key**, as it is not offered again
+   - Storage: **Specify a custom boot volume size**, 100 GB
 
-   Check that the shape and volume are marked "Always Free-eligible". "Out of capacity" means no free servers are available at the moment; try another availability domain or try again later.
-3. In the instance's subnet, open the security list and add ingress rules for source `0.0.0.0/0`, protocol TCP, destination ports `80` and `443`.
+   "Out of host capacity" means no free servers are available at the moment. Try another availability domain if the region has one, or try again later.
+3. Open **Networking > Virtual cloud networks**, select the network, and on its **Security** tab open the default security list. Under **Security rules**, add two ingress rules with source CIDR `0.0.0.0/0` and protocol TCP: one for destination port `80` and one for `443`.
 4. Connect with `ssh -i path/to/private.key ubuntu@SERVER-IP`.
 
-Oracle can reclaim free servers that it considers idle, so keep copies of the backups elsewhere.
+The free allowance is 2 OCPUs and 12 GB of memory. The steps use 8 GB because Oracle can [reclaim free servers](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) whose processor, network and memory use all stay below 20% for a week. With 8 GB, Overleaf's own memory use should be enough to stay above that. Keep copies of the backups elsewhere all the same.
 
 ### Create the Google OAuth client
 

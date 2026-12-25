@@ -28,6 +28,8 @@ EOF
 step() { echo "--- $*"; }
 fail() {
   echo "FAILED: $*" >&2
+  echo "Using ports 80 and 443:" >&2
+  ss -Htulnp '( sport = :80 or sport = :443 )' >&2 || true
   docker compose exec -T overleaf tail -n 60 /var/log/overleaf/web.log >&2 || true
   exit 1
 }
@@ -114,5 +116,8 @@ google_login $owner >/dev/null
 status() { browse -o /dev/null -w '%{http_code}' "$base/project/$1"; }
 [[ $(status "$project") == 200 ]] || fail "project is missing after restore"
 [[ $(status "$later") != 200 ]] || fail "restore did not replace the data"
+
+step "memory in use"
+docker stats --no-stream --format '{{.Name}}: {{.MemUsage}}'
 
 echo "All checks passed"
